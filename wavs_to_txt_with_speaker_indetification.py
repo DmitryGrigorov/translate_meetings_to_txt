@@ -1,3 +1,9 @@
+import warnings
+# Подавление предупреждения об устаревшем pkg_resources в webrtcvad
+warnings.filterwarnings("ignore", category=UserWarning, module="webrtcvad")
+# Подавление предупреждения о torchaudio.load
+warnings.filterwarnings("ignore", category=UserWarning, module="torchaudio._backend.utils")
+
 import whisper
 import os
 import torch
@@ -8,7 +14,7 @@ from tqdm import tqdm
 from datetime import timedelta
 import traceback
 import torchaudio
-from resemblyzer import VoiceEncoder, preprocess_wav
+from resemblyzer import VoiceEncoder
 from sklearn.cluster import DBSCAN
 import numpy as np
 
@@ -49,6 +55,40 @@ extensions = (
 )
 media_files = [f for f in os.listdir(folder_path)
                if f.lower().endswith(extensions)]
+
+
+def preprocess_wav(wav, source_sr, target_sr=16000):
+    """
+    Препроцессинг аудио без использования librosa.
+    Ресемплинг через torchaudio и нормализация.
+    """
+    # Конвертируем numpy в torch tensor если нужно
+    if isinstance(wav, np.ndarray):
+        wav_tensor = torch.from_numpy(wav).float()
+    else:
+        wav_tensor = wav.float()
+
+    # Добавляем размерность канала если нужно
+    if wav_tensor.dim() == 1:
+        wav_tensor = wav_tensor.unsqueeze(0)
+
+    # Ресемплинг если нужен
+    if source_sr != target_sr:
+        resampler = torchaudio.transforms.Resample(
+            orig_freq=source_sr,
+            new_freq=target_sr
+        )
+        wav_tensor = resampler(wav_tensor)
+
+    # Конвертируем обратно в numpy
+    wav_array = wav_tensor.squeeze().numpy()
+
+    # Нормализация аудио
+    audio_norm = np.abs(wav_array).max()
+    if audio_norm > 0:
+        wav_array = wav_array / audio_norm
+
+    return wav_array
 
 
 def cluster_speakers_dbscan(embeddings):
