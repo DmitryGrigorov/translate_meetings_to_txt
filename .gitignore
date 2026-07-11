@@ -19,9 +19,10 @@ Thumbs.db
 # Ignore log files
 *.log
 
-# Ignore output folders
+# Ignore media input/output folders
 wavs/
 videos/
+videos_and_records/
 
 # Ignore other common files
 *.swp

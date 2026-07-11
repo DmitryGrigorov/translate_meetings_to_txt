@@ -1,165 +1,698 @@
-# translate_meetings_to_txt
+<div align="center">
 
-## Description
+# 🎙️ Meetings → Text
 
-This project is designed for **automatic conversion of meeting video and audio recordings to text** using OpenAI's Whisper model. The scripts support various audio and video file formats and automatically determine whether to use GPU or CPU for processing.
+### Turn hours of meeting recordings into readable transcripts — locally, for free.
 
-**Main Goal:** Convert video files from meetings/recordings into readable text documents
+Batch-convert video/audio recordings into **TXT transcripts** and **SRT subtitles**
+using OpenAI Whisper, with optional **speaker identification** and automatic
+**GPU (CUDA) acceleration**.
 
-**Workflow:**
-1. Video/audio files are placed in `videos_and_records/` folder
-2. Conversion to WAV audio format
-3. Files are moved to `wavs/` folder
-4. Processing through Whisper model
-5. Results are saved in `wavs/results/` as TXT and SRT files
+![Python](https://img.shields.io/badge/Python-3.10%E2%80%933.12-3776AB?logo=python&logoColor=white)
+![Whisper](https://img.shields.io/badge/OpenAI-Whisper-412991?logo=openai&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-CUDA%20ready-EE4C2C?logo=pytorch&logoColor=white)
+![Platforms](https://img.shields.io/badge/Windows%20%7C%20Ubuntu%20%7C%20Debian%20%7C%20macOS-supported-2ea44f)
+![Privacy](https://img.shields.io/badge/100%25-offline%20%26%20private-blueviolet)
 
-> **Note:** If you are using an NVIDIA graphics card and want faster processing, you need to install the CUDA driver: [CUDA Downloads](https://developer.nvidia.com/cuda-downloads?target_os=Windows&target_arch=x86_64&target_version=11&target_type=exe_network)
+**Everything runs on your machine.** No cloud, no API keys, no per-minute fees —
+your recordings never leave your computer.
 
-### Main Files
+[Quick start](#-quick-start) •
+[Installation from a clean OS](#-installation-from-a-clean-os) •
+[Usage](#-usage) •
+[Many recordings?](#-processing-a-large-batch-of-recordings) •
+[Troubleshooting](#-troubleshooting) •
+[🇷🇺 Русская версия](#-русская-версия)
 
-- **wavs_translate_to_text.py**: The main script for converting audio files to text. It loads the Whisper model, processes files from the specified folder, and saves the results in text format.
-- **all_videos_to_wav.py**: A script for converting video files to WAV audio format. Videos should be placed in the `./videos_and_records` folder.
-- **wavs_to_txt_with_speaker_indetification.py**: Enhanced version with speaker identification functionality.
-- **check_cuda.py**: A utility script to check if CUDA (GPU support) is available and properly configured on your system. This helps ensure that your environment is set up to use GPU acceleration for faster processing with the Whisper model. Running this script before processing large files can help you verify that your setup will utilize the GPU, avoiding slower CPU-only processing.
-
-### Purpose of the Scripts
-
-These two scripts are designed to automate the process of converting video files into text:
-
-1. **`all_videos_to_wav.py`**: Converts video files into WAV audio format. Videos should be placed in the `./videos_and_records` folder. After running the script, the audio files are saved in WAV format, ready for further processing.
-
-2. **`wavs_translate_to_text.py`**: Uses the Whisper model from OpenAI to convert audio files (in WAV format) into text. It processes files from the `./wavs` folder and saves the results as text files in the `./wavs/results` folder.
-
-Together, these scripts streamline the process of transforming video files into text documents.
-
-### Requirements
-
-- Python 3.10.9
-- Installed dependencies from `requirements.txt`
-
-
-### Installation
-
-1. Clone the repository.
-2. If you are using Windows 11, install ffmpeg using PowerShell (open PowerShell as Administrator):
-   ```
-   winget install --id=Gyan.FFmpeg --source=winget
-   ```
-3. (Recommended for Win10/11) Create and activate a virtual environment:
-   ```
-   python -m venv venv
-   .\.venv\Scripts\activate.bat
-   ```
-4. Install the dependencies:
-   ```
-   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu118
-   pip install openai-whisper tqdm python-dotenv resemblyzer scikit-learn numpy
-   ```
-5. (Optional, but recommended) Install all dependencies from requirements.txt as a final step:
-   ```
-   pip install -r requirements.txt
-   ```
-
-### Usage
-
-1. Place video and audio files in the `./videos_and_records` folder.
-2. (Optional but recommended) Run `check_cuda.py` to verify that your system can use GPU acceleration:
-   ```
-   python check_cuda.py
-   ```
-   If CUDA is available, you will see a confirmation message. If not, follow the instructions to install or configure CUDA for optimal performance.
-3. Run the `all_videos_to_wav.py` script to convert videos to WAV format:
-   ```
-   python all_videos_to_wav.py
-   ```
-4. Move the resulting audio files to the `./wavs` folder.
-5. Run the `wavs_translate_to_text.py` script:
-   ```
-   python wavs_translate_to_text.py
-   ```
-6. Results will be saved in the `./wavs/results` folder.
+</div>
 
 ---
 
-### Russian Version
+## ✨ What it does
 
-# translate_meetings_to_txt
+```mermaid
+flowchart LR
+    A["🎥 videos_and_records/<br/>.mp4 .mkv .mov .mp3 …"]
+    B["🔊 wavs/<br/>16 kHz mono WAV"]
+    C["📄 wavs/results/<br/>.txt transcripts<br/>.srt subtitles"]
+    A -- "all_videos_to_wav.py" --> B
+    B -- "wavs_translate_to_text.py" --> C
+```
 
-## Описание
+| Feature | |
+|---|---|
+| 🎬 **Any format in** | mp4, mkv, avi, mov, webm, mp3, m4a, aac, ogg, flac, wav… |
+| 📄 **Two formats out** | timestamped `.txt` transcript + `.srt` subtitles per recording |
+| 👥 **Speaker identification** | optional script labels who is speaking (voice clustering) |
+| 🚀 **GPU auto-detection** | uses CUDA when available, falls back to CPU automatically |
+| 🔁 **Resume-friendly** | already-processed files are skipped — safe to re-run anytime |
+| 🌍 **99 languages** | Russian by default, switch with `--language en` or `auto` |
+| 📊 **Modern CLI** | progress bars, per-file timing, summary tables, full `log.txt` |
 
-Этот проект предназначен для **автоматического преобразования видео и аудио записей встреч в текст** с использованием модели Whisper от OpenAI. Скрипты поддерживают различные форматы аудио и видео файлов и автоматически определяют, использовать ли GPU или CPU для обработки.
+<details>
+<summary>🖥️ <b>What it looks like in the terminal</b> (click to expand)</summary>
 
-**Основная цель:** Конвертировать видеофайлы встреч/записей в читаемые текстовые документы
+```
+╭─────────────────────────────────────────────╮
+│ 🎙️ Step 2 — Transcribe recordings to text   │
+│ 🚀 GPU — NVIDIA GeForce RTX 3060            │
+│ 🧠 Model:    medium                          │
+│ 🌍 Language: ru                              │
+│ 📂 Input:    ./wavs                          │
+╰─────────────────────────────────────────────╯
+📦 Model medium loaded.
 
-**Workflow:**
-1. Видео/аудио файлы размещаются в папке `videos_and_records/`
-2. Конвертация в аудио WAV формат
-3. Файлы перемещаются в папку `wavs/`
-4. Обработка через модель Whisper
-5. Результаты сохраняются в `wavs/results/` как TXT и SRT файлы
+  ✅ standup_2026-07-07.wav — 🌍 ru, 🕒 4m 12s
+  ✅ retro_2026-07-08.wav — 🌍 ru, 🕒 6m 03s
+⠹ 🎙️ planning_2026-07-09.wav ━━━━━━━╸━━━ 2/5 0:10:15
 
-> **Примечание:** Если вы используете видеокарту NVIDIA и хотите более быструю обработку, необходимо установить драйвер CUDA: [CUDA Downloads](https://developer.nvidia.com/cuda-downloads?target_os=Windows&target_arch=x86_64&target_version=11&target_type=exe_network)
+           📋 Transcription summary
+  ✅ Transcribed              5
+  ⏭️  Skipped (already done)  2
+  ❌ Failed                   0
+  🕒 Total time               26m 40s
 
-### Основные файлы
+🏁 Done! TXT and SRT files are in wavs/results
+```
 
-- **wavs_translate_to_text.py**: Основной скрипт для преобразования аудиофайлов в текст. Он загружает модель Whisper, обрабатывает файлы из указанной папки и сохраняет результаты в текстовом формате.
-- **all_videos_to_wav.py**: Скрипт для преобразования видеофайлов в аудиоформат WAV. Видео должны быть помещены в папку `./videos_and_records`.
-- **wavs_to_txt_with_speaker_indetification.py**: Улучшенная версия с функциональностью идентификации спикеров.
-- **check_cuda.py**: Вспомогательный скрипт для проверки наличия и корректной настройки CUDA (поддержки GPU) на вашей системе. Это позволяет убедиться, что ваша среда готова использовать ускорение на GPU для более быстрой обработки с помощью модели Whisper. Рекомендуется запускать этот скрипт перед обработкой больших файлов, чтобы убедиться, что будет использоваться GPU, а не только CPU.
+</details>
 
-### Назначение скриптов
+---
 
-Эти два скрипта предназначены для автоматизации процесса перевода видеофайлов в текст:
+## ⚡ Quick start
 
-1. **`all_videos_to_wav.py`**: Конвертирует видеофайлы в аудиоформат WAV. Видео должны быть помещены в папку `./videos_and_records`. После выполнения скрипта аудиофайлы сохраняются в формате WAV, готовые для дальнейшей обработки.
+Already have Python, ffmpeg and (optionally) an NVIDIA driver installed?
+Four commands and you're transcribing:
 
-2. **`wavs_translate_to_text.py`**: Использует модель Whisper от OpenAI для преобразования аудиофайлов (в формате WAV) в текст. Он обрабатывает файлы из папки `./wavs` и сохраняет результаты в текстовом формате в папке `./wavs/results`.
+```bash
+git clone https://github.com/DmitryGrigorov/translate_meetings_to_txt.git && cd translate_meetings_to_txt
+python -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\activate
+pip install -r requirements.txt                       # GPU users: see note below ⬇️
+python check_cuda.py                                  # verify GPU is picked up
+```
 
-Таким образом, оба скрипта работают вместе, чтобы преобразовать видеофайлы в текстовые документы.
+> 🚀 **NVIDIA GPU owners** — install the CUDA build of PyTorch **before**
+> `requirements.txt` to get 5–10× faster transcription:
+> ```bash
+> pip install torch==2.2.0 torchaudio==2.2.0 --index-url https://download.pytorch.org/whl/cu118
+> pip install -r requirements.txt
+> ```
 
-### Требования
+Then drop your recordings into `videos_and_records/` and run:
 
-- Python 3.10.9
-- Установленные зависимости из `requirements.txt`
+```bash
+python all_videos_to_wav.py          # 1️⃣ recordings  → WAV
+python wavs_translate_to_text.py     # 2️⃣ WAV        → TXT + SRT in wavs/results/
+```
 
+Starting from a **completely clean machine**? Follow your OS guide below. 👇
 
-### Установка
+---
 
-1. Клонируйте репозиторий.
-2. Если у вас Windows 10/11, установите ffmpeg через PowerShell (откройте PowerShell от имени администратора):
+## 💿 Installation from a clean OS
+
+Each guide starts from a **freshly installed system** — nothing pre-installed.
+
+<details>
+<summary>🪟 <b>Windows 10 / 11 with NVIDIA GPU (CUDA)</b></summary>
+
+### 1. Install the base tools
+
+Open **PowerShell as Administrator** and run:
+
+```powershell
+winget install --id Git.Git -e
+winget install --id Python.Python.3.11 -e
+winget install --id Gyan.FFmpeg -e
+```
+
+Close and reopen PowerShell so `git`, `python` and `ffmpeg` appear in `PATH`.
+
+### 2. Install the NVIDIA driver
+
+Download and install the latest **Game Ready / Studio driver** for your GPU from
+[nvidia.com/drivers](https://www.nvidia.com/drivers) and reboot.
+Verify it works:
+
+```powershell
+nvidia-smi
+```
+
+You should see your GPU listed. *(You do **not** need the full CUDA Toolkit —
+the PyTorch wheels below bundle the CUDA runtime.)*
+
+### 3. Get the project and set up Python
+
+```powershell
+git clone https://github.com/DmitryGrigorov/translate_meetings_to_txt.git
+cd translate_meetings_to_txt
+python -m venv .venv
+.venv\Scripts\activate
+```
+
+### 4. Install PyTorch with CUDA, then the rest
+
+```powershell
+pip install torch==2.2.0 torchaudio==2.2.0 --index-url https://download.pytorch.org/whl/cu118
+pip install -r requirements.txt
+```
+
+### 5. Verify
+
+```powershell
+python check_cuda.py
+```
+
+Expected: `🚀 CUDA — available` with your GPU name. ✅ You're ready.
+
+</details>
+
+<details>
+<summary>🪟 <b>Windows 10 / 11 without a GPU (CPU only)</b></summary>
+
+Same as the GPU guide, but skip the NVIDIA driver and CUDA-PyTorch steps:
+
+```powershell
+winget install --id Git.Git -e
+winget install --id Python.Python.3.11 -e
+winget install --id Gyan.FFmpeg -e
+```
+
+Reopen PowerShell, then:
+
+```powershell
+git clone https://github.com/DmitryGrigorov/translate_meetings_to_txt.git
+cd translate_meetings_to_txt
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python check_cuda.py     # will report CPU mode — that's expected
+```
+
+💡 On CPU, keep the default `small` model. Expect roughly real-time speed
+(a 1-hour meeting ≈ 1 hour of processing).
+
+</details>
+
+<details>
+<summary>🐧 <b>Ubuntu 22.04 / 24.04 with NVIDIA GPU (CUDA)</b></summary>
+
+### 1. Install the base tools
+
+```bash
+sudo apt update
+sudo apt install -y git python3 python3-venv python3-pip ffmpeg
+```
+
+### 2. Install the NVIDIA driver
+
+The easiest, officially supported way:
+
+```bash
+sudo ubuntu-drivers autoinstall
+sudo reboot
+```
+
+After the reboot, verify:
+
+```bash
+nvidia-smi
+```
+
+You should see your GPU and driver version. *(The full CUDA Toolkit is not
+required — PyTorch brings its own CUDA runtime.)*
+
+### 3. Get the project and set up Python
+
+```bash
+git clone https://github.com/DmitryGrigorov/translate_meetings_to_txt.git
+cd translate_meetings_to_txt
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+### 4. Install PyTorch with CUDA, then the rest
+
+```bash
+pip install torch==2.2.0 torchaudio==2.2.0 --index-url https://download.pytorch.org/whl/cu118
+pip install -r requirements.txt
+```
+
+### 5. Verify
+
+```bash
+python check_cuda.py
+```
+
+Expected: `🚀 CUDA — available` with your GPU name. ✅ You're ready.
+
+</details>
+
+<details>
+<summary>🐧 <b>Debian 12 (CPU, or with NVIDIA GPU)</b></summary>
+
+### 1. Install the base tools
+
+```bash
+sudo apt update
+sudo apt install -y git python3 python3-venv python3-pip ffmpeg
+```
+
+### 2. (GPU only) Install the NVIDIA driver
+
+Debian ships the driver in the `non-free` section:
+
+```bash
+sudo apt install -y software-properties-common
+sudo apt-add-repository -y contrib non-free non-free-firmware
+sudo apt update
+sudo apt install -y nvidia-driver firmware-misc-nonfree
+sudo reboot
+```
+
+Verify after reboot with `nvidia-smi`.
+
+### 3. Project setup
+
+```bash
+git clone https://github.com/DmitryGrigorov/translate_meetings_to_txt.git
+cd translate_meetings_to_txt
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+**With NVIDIA GPU:**
+
+```bash
+pip install torch==2.2.0 torchaudio==2.2.0 --index-url https://download.pytorch.org/whl/cu118
+pip install -r requirements.txt
+```
+
+**CPU only:**
+
+```bash
+pip install -r requirements.txt
+```
+
+### 4. Verify
+
+```bash
+python check_cuda.py
+```
+
+</details>
+
+<details>
+<summary>🍎 <b>macOS (Intel & Apple Silicon)</b></summary>
+
+> ℹ️ Macs have no NVIDIA CUDA support — transcription runs on the **CPU**.
+> It works fine; just prefer the `small` model (the default on CPU) for long
+> recordings.
+
+### 1. Install Homebrew (if you don't have it)
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+
+### 2. Install the base tools
+
+```bash
+brew install git python@3.11 ffmpeg
+```
+
+### 3. Project setup
+
+```bash
+git clone https://github.com/DmitryGrigorov/translate_meetings_to_txt.git
+cd translate_meetings_to_txt
+python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+### 4. Verify
+
+```bash
+python check_cuda.py   # reports CPU mode on macOS — expected
+```
+
+💡 For a long overnight batch, prevent the Mac from sleeping:
+
+```bash
+caffeinate -i python wavs_translate_to_text.py
+```
+
+</details>
+
+---
+
+## 🚀 Usage
+
+### 🐍 The right way to run: inside the virtual environment
+
+All dependencies live in the project's `.venv` folder (created during
+installation), so the scripts must be run with **that** Python — not the
+system one. Two equally good ways:
+
+**Option A — activate once per terminal session** (recommended):
+
+```bash
+cd translate_meetings_to_txt
+source .venv/bin/activate        # Linux / macOS
+# .venv\Scripts\activate         # Windows PowerShell / cmd
+
+python all_videos_to_wav.py      # now plain `python` uses the venv
+python wavs_translate_to_text.py
+```
+
+You'll see `(.venv)` in front of your prompt while it's active — that's how
+you know you're in the right environment. Activation lasts until you close
+the terminal, so you only do it once per session.
+
+**Option B — no activation, call the venv's Python directly:**
+
+```bash
+.venv/bin/python wavs_translate_to_text.py       # Linux / macOS
+.venv\Scripts\python wavs_translate_to_text.py   # Windows
+```
+
+Handy for scheduled/overnight jobs (cron, Task Scheduler) where nothing gets
+"activated".
+
+> ⚠️ If you see `ModuleNotFoundError: No module named 'whisper'` (or `rich`,
+> `torch`…), you're running the system Python — activate the venv or use
+> Option B.
+
+### The two-step pipeline
+
+```bash
+# 1️⃣ Put recordings into ./videos_and_records, then convert them to WAV:
+python all_videos_to_wav.py
+
+# 2️⃣ Transcribe everything in ./wavs to TXT + SRT:
+python wavs_translate_to_text.py
+```
+
+Results land in **`wavs/results/`** — one `.txt` and one `.srt` per recording,
+plus a `log.txt` with the full processing report.
+
+**`transcript.txt`** — timestamped text:
+
+```
+[00:00:03,120 - 00:00:07,940]: Okay, let's start with the sprint review.
+[00:00:08,200 - 00:00:12,450]: Last week we closed twelve tickets...
+```
+
+**`transcript.srt`** — drop it next to the video and any player shows subtitles.
+
+### 👥 With speaker identification
+
+Want to know *who* said what? Use the enhanced script instead of step 2:
+
+```bash
+python wavs_to_txt_with_speaker_indetification.py
+```
+
+```
+[00:00:03,120 - 00:00:07,940] Speaker 1: Okay, let's start with the sprint review.
+[00:00:08,200 - 00:00:12,450] Speaker 2: Last week we closed twelve tickets...
+```
+
+Speakers are detected automatically by clustering voice embeddings
+(Resemblyzer + DBSCAN) — no training or samples needed.
+
+### ⚙️ Options
+
+All options work on both transcription scripts:
+
+| Option | Default | Description |
+|---|---|---|
+| `--model` | `auto` | `tiny` `base` `small` `medium` `large-v3`; `auto` = `medium` on GPU, `small` on CPU |
+| `--language` | `ru` | language code (`en`, `de`, `fr`, …) or `auto` to detect per file |
+| `-i, --input` | `./wavs` | folder with recordings |
+| `--force` | off | re-process files that already have results |
+
+Set your defaults once in a `.env` file (copy [`.env.example`](.env.example)):
+
+```env
+WHISPER_MODEL=auto
+LANGUAGE=ru
+```
+
+### 🧠 Choosing a model
+
+| Model | VRAM needed | Speed | Quality | When to use |
+|---|---|---|---|---|
+| `tiny` | ~1 GB | ⚡⚡⚡⚡ | ★★☆☆☆ | quick drafts |
+| `small` | ~2 GB | ⚡⚡⚡ | ★★★☆☆ | **CPU default** — good balance |
+| `medium` | ~5 GB | ⚡⚡ | ★★★★☆ | **GPU default** — great for meetings |
+| `large-v3` | ~10 GB | ⚡ | ★★★★★ | maximum accuracy, big GPUs |
+
+---
+
+## 📚 Processing a large batch of recordings
+
+This tool was built for the "I have 40 meeting recordings" situation:
+
+- 🔁 **Safe to interrupt and re-run.** Finished files are skipped automatically,
+  so if the run stops at file 23/40, just start the script again — it continues
+  from file 24. Use `--force` only when you want to redo everything.
+- 🌙 **Run it overnight.** Keep the machine awake:
+  macOS — `caffeinate -i python wavs_translate_to_text.py`;
+  Windows — set *Power & sleep → Sleep → Never* for the night;
+  Linux — `systemd-inhibit python wavs_translate_to_text.py`.
+- 🚀 **GPU is a 5–10× difference.** A 1-hour meeting takes ~6–10 minutes on a
+  mid-range NVIDIA GPU (`medium`) vs. ~an hour on CPU (`small`). For a big
+  archive, CUDA setup pays for itself immediately.
+- 📊 **Check `wavs/results/log.txt`** after a long run — it records every file,
+  detected language, timing, and any errors with full details.
+- 💾 **Disk space:** WAV files are ~110 MB per hour of audio; make sure the
+  drive has room before converting a large archive.
+
+---
+
+## 🧰 Project files
+
+| File | Purpose |
+|---|---|
+| [`all_videos_to_wav.py`](all_videos_to_wav.py) | Step 1 — convert any video/audio to 16 kHz mono WAV |
+| [`wavs_translate_to_text.py`](wavs_translate_to_text.py) | Step 2 — transcribe WAVs to TXT + SRT |
+| [`wavs_to_txt_with_speaker_indetification.py`](wavs_to_txt_with_speaker_indetification.py) | Step 2 alternative — transcription **with speaker labels** |
+| [`check_cuda.py`](check_cuda.py) | Verify GPU/CUDA setup before a long run |
+| [`.env.example`](.env.example) | Template for default model & language settings |
+
+---
+
+## 🩺 Troubleshooting
+
+<details>
+<summary><b>❌ <code>check_cuda.py</code> says CUDA is not available, but I have an NVIDIA GPU</b></summary>
+
+1. Verify the driver: run `nvidia-smi`. If it fails, (re)install the NVIDIA
+   driver for your OS (see the clean-OS guides above) and reboot.
+2. You probably have the **CPU build** of PyTorch. Reinstall the CUDA build:
+
+   ```bash
+   pip uninstall torch torchaudio -y
+   pip install torch==2.2.0 torchaudio==2.2.0 --index-url https://download.pytorch.org/whl/cu118
    ```
-   winget install --id=Gyan.FFmpeg --source=winget
-   ```
-3. (Рекомендуется в Win10/11) Создайте и активируйте виртуальное окружение:
-   ```
-   python -m venv venv
-   .\.venv\Scripts\activate.bat
-   ```
-4. Установите зависимости:
-   ```
-   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu118
-   pip install openai-whisper tqdm python-dotenv resemblyzer scikit-learn numpy
-   ```
-5. (Опционально, но рекомендуется) Установите все зависимости из requirements.txt завершающим шагом:
-   ```
-   pip install -r requirements.txt
-   ```
+3. Run `python check_cuda.py` again.
 
-### Использование
+</details>
 
-1. Поместите видеофайлы и аудиозаписи в папку `./videos_and_records`.
-2. (Опционально, но рекомендуется) Запустите `check_cuda.py`, чтобы убедиться, что ваша система может использовать ускорение на GPU:
-   ```
-   python check_cuda.py
-   ```
-   Если CUDA доступна, вы увидите соответствующее сообщение. Если нет, следуйте инструкциям по установке или настройке CUDA для оптимальной производительности.
-3. Запустите скрипт `all_videos_to_wav.py`, чтобы преобразовать видео в формат WAV:
-   ```
-   python all_videos_to_wav.py
-   ```
-4. Переместите полученные аудиофайлы в папку `./wavs`.
-5. Запустите скрипт `wavs_translate_to_text.py`:
-   ```
-   python wavs_translate_to_text.py
-   ```
-6. Результаты будут сохранены в папке `./wavs/results`.
+<details>
+<summary><b>❌ "ffmpeg was not found"</b></summary>
+
+- **Windows:** `winget install --id Gyan.FFmpeg -e`, then **reopen** the terminal.
+- **Ubuntu/Debian:** `sudo apt install -y ffmpeg`
+- **macOS:** `brew install ffmpeg`
+
+</details>
+
+<details>
+<summary><b>❌ CUDA out of memory during transcription</b></summary>
+
+Your GPU doesn't have enough VRAM for the current model. Use a smaller one:
+
+```bash
+python wavs_translate_to_text.py --model small
+```
+
+See the [model table](#-choosing-a-model) for VRAM requirements.
+
+</details>
+
+<details>
+<summary><b>🐌 Transcription is very slow</b></summary>
+
+- On **CPU** this is expected — roughly real-time with the `small` model.
+  If you have an NVIDIA GPU, set up CUDA (guides above) for a 5–10× speedup.
+- The **first run** downloads the model (up to ~3 GB for `large-v3`) — that's
+  a one-time cost.
+
+</details>
+
+<details>
+<summary><b>🌍 Transcript is in the wrong language / gibberish</b></summary>
+
+The default language is Russian (`ru`). For other languages:
+
+```bash
+python wavs_translate_to_text.py --language en     # or de, fr, es, ...
+python wavs_translate_to_text.py --language auto   # detect per file
+```
+
+Or set `LANGUAGE=...` in `.env` permanently.
+
+</details>
+
+---
+
+<a name="-русская-версия"></a>
+
+## 🇷🇺 Русская версия
+
+<details>
+<summary><b>Развернуть описание на русском</b></summary>
+
+### 🎙️ Meetings → Text — записи встреч в текст, локально и бесплатно
+
+Пакетное преобразование видео- и аудиозаписей встреч в **текстовые
+расшифровки (TXT)** и **субтитры (SRT)** с помощью OpenAI Whisper.
+Опционально — **определение спикеров**. Всё работает **локально**: без
+облака, API-ключей и оплаты за минуты.
+
+### ⚡ Быстрый старт
+
+```bash
+git clone https://github.com/DmitryGrigorov/translate_meetings_to_txt.git && cd translate_meetings_to_txt
+python -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python check_cuda.py
+```
+
+> 🚀 **Владельцам NVIDIA GPU** — сначала установите CUDA-сборку PyTorch
+> (транскрибация будет в 5–10 раз быстрее):
+> ```bash
+> pip install torch==2.2.0 torchaudio==2.2.0 --index-url https://download.pytorch.org/whl/cu118
+> pip install -r requirements.txt
+> ```
+
+Затем положите записи в `videos_and_records/` и запустите:
+
+```bash
+python all_videos_to_wav.py          # 1️⃣ записи → WAV
+python wavs_translate_to_text.py     # 2️⃣ WAV   → TXT + SRT в wavs/results/
+```
+
+Нужны имена спикеров? Вместо второго шага:
+
+```bash
+python wavs_to_txt_with_speaker_indetification.py
+```
+
+### 🐍 Как правильно запускать
+
+Все зависимости живут в виртуальном окружении `.venv`, поэтому скрипты нужно
+запускать именно его Python'ом. В каждой новой сессии терминала активируйте
+окружение один раз:
+
+```bash
+source .venv/bin/activate        # Linux / macOS
+# .venv\Scripts\activate         # Windows
+```
+
+Признак успеха — префикс `(.venv)` в приглашении терминала. Либо без
+активации вызывайте venv-Python напрямую (удобно для ночных/плановых
+запусков):
+
+```bash
+.venv/bin/python wavs_translate_to_text.py       # Linux / macOS
+.venv\Scripts\python wavs_translate_to_text.py   # Windows
+```
+
+> ⚠️ Ошибка `ModuleNotFoundError: No module named 'whisper'` означает, что
+> запущен системный Python — активируйте окружение.
+
+### 💿 Установка с чистой ОС
+
+**Windows 10/11 (PowerShell от администратора):**
+
+```powershell
+winget install --id Git.Git -e
+winget install --id Python.Python.3.11 -e
+winget install --id Gyan.FFmpeg -e
+```
+
+Для GPU: установите свежий драйвер NVIDIA с
+[nvidia.com/drivers](https://www.nvidia.com/drivers), перезагрузитесь,
+проверьте командой `nvidia-smi`. Полный CUDA Toolkit **не нужен** —
+PyTorch несёт CUDA-рантайм с собой.
+
+**Ubuntu 22.04/24.04:**
+
+```bash
+sudo apt update
+sudo apt install -y git python3 python3-venv python3-pip ffmpeg
+# для GPU:
+sudo ubuntu-drivers autoinstall && sudo reboot
+```
+
+**Debian 12 (GPU-драйвер из non-free):**
+
+```bash
+sudo apt install -y git python3 python3-venv python3-pip ffmpeg
+sudo apt-add-repository -y contrib non-free non-free-firmware
+sudo apt update && sudo apt install -y nvidia-driver firmware-misc-nonfree
+sudo reboot
+```
+
+**macOS (CUDA нет, работает на CPU):**
+
+```bash
+brew install git python@3.11 ffmpeg
+```
+
+### ⚙️ Настройки
+
+| Опция | По умолчанию | Описание |
+|---|---|---|
+| `--model` | `auto` | `tiny` `base` `small` `medium` `large-v3`; `auto` = `medium` на GPU, `small` на CPU |
+| `--language` | `ru` | код языка (`en`, `de`, …) или `auto` — автоопределение |
+| `-i, --input` | `./wavs` | папка с записями |
+| `--force` | выкл. | переобработать файлы, у которых уже есть результат |
+
+Значения по умолчанию можно задать в `.env` (см. `.env.example`).
+
+### 📚 Обработка большого количества записей
+
+- 🔁 **Можно прерывать и перезапускать** — готовые файлы пропускаются
+  автоматически, обработка продолжится с места остановки.
+- 🌙 **Запускайте на ночь**, отключив сон компьютера
+  (macOS: `caffeinate -i python wavs_translate_to_text.py`).
+- 🚀 **GPU ускоряет в 5–10 раз**: час записи ≈ 6–10 минут на средней
+  видеокарте NVIDIA против ~часа на CPU.
+- 📊 Полный отчёт по каждому файлу — в `wavs/results/log.txt`.
+
+### 🩺 Если CUDA не определяется
+
+```bash
+pip uninstall torch torchaudio -y
+pip install torch==2.2.0 torchaudio==2.2.0 --index-url https://download.pytorch.org/whl/cu118
+python check_cuda.py
+```
+
+Также убедитесь, что установлен драйвер NVIDIA (`nvidia-smi`).
+
+</details>
+
+---
+
+<div align="center">
+
+Made with 🎙️ + 🤖 — [OpenAI Whisper](https://github.com/openai/whisper) ·
+[Resemblyzer](https://github.com/resemble-ai/Resemblyzer) ·
+[Rich](https://github.com/Textualize/rich)
+
+</div>

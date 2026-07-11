@@ -1,50 +1,57 @@
-import whisper
+"""Transcribe every recording in ./wavs into TXT + SRT using OpenAI Whisper.
+
+Usage:
+    python wavs_translate_to_text.py                    # auto model, language from .env
+    python wavs_translate_to_text.py --model large-v3   # pick a model explicitly
+    python wavs_translate_to_text.py --language auto    # let Whisper detect language
+    python wavs_translate_to_text.py --force            # redo already-transcribed files
+
+Configuration can also be set in a .env file (see .env.example):
+    WHISPER_MODEL=auto | tiny | base | small | medium | large-v3
+    LANGUAGE=ru | en | de | ... | auto
+"""
+
+import argparse
 import os
-import torch
-import sys
 import time
-from dotenv import load_dotenv
-from tqdm import tqdm
-from datetime import timedelta
 import traceback
+from datetime import timedelta
+from pathlib import Path
 
-# Загрузка .env переменных
-load_dotenv()
+from dotenv import load_dotenv
+from rich.console import Console
+from rich.panel import Panel
+from rich.progress import (BarColumn, MofNCompleteColumn, Progress,
+                           SpinnerColumn, TextColumn, TimeElapsedColumn)
+from rich.table import Table
 
-# Проверка наличия CUDA
-device = "cuda" if torch.cuda.is_available() else "cpu"
-
-if device == "cuda":
-    print("🚀 Найдена видеокарта! Работаем на CUDA.")
-    model_name = "medium"
-else:
-    print("🖥️ CUDA не найдена. Работаем на процессоре (CPU).")
-    model_name = "small"
-
-# Загрузка модели Whisper
-print(f"📦 Загружаем модель Whisper: {model_name}")
-model = whisper.load_model(model_name).to(device)
-
-# Путь к папке с файлами
-folder_path = "./wavs"
-results_folder = os.path.join(folder_path, "results")
-os.makedirs(results_folder, exist_ok=True)
-
-# Подключение лог-файла
-log_file = open(os.path.join(results_folder, "log.txt"), "w", encoding="utf-8")
-original_stdout = sys.stdout
-sys.stdout = log_file
-
-# Запуск таймера
-start_time = time.time()
-
-# Допустимые расширения
-extensions = (
+SUPPORTED_EXTENSIONS = (
     ".wav", ".mp3", ".m4a", ".flac", ".ogg", ".mp4", ".avi",
-    ".mov", ".mkv"
+    ".mov", ".mkv",
 )
-media_files = [f for f in os.listdir(folder_path)
-               if f.lower().endswith(extensions)]
+
+console = Console()
+
+
+def parse_args():
+    load_dotenv()
+    parser = argparse.ArgumentParser(
+        description="Transcribe audio recordings to TXT + SRT with Whisper."
+    )
+    parser.add_argument("--model",
+                        default=os.getenv("WHISPER_MODEL", "auto"),
+                        help="Whisper model: auto, tiny, base, small, medium, "
+                             "large-v3 (default: auto — medium on GPU, "
+                             "small on CPU)")
+    parser.add_argument("--language",
+                        default=os.getenv("LANGUAGE", "ru"),
+                        help="language code, e.g. ru, en, de — or 'auto' to "
+                             "detect (default: ru)")
+    parser.add_argument("-i", "--input", default="./wavs",
+                        help="folder with recordings (default: ./wavs)")
+    parser.add_argument("--force", action="store_true",
+                        help="re-transcribe files that already have results")
+    return parser.parse_args()
 
 
 def format_timestamp_srt(seconds):
@@ -57,80 +64,166 @@ def format_timestamp_srt(seconds):
     return f"{hours:02}:{minutes:02}:{secs:02},{millis:03}"
 
 
-# Логи
-successfully_processed = []
-failed_files = []
+def format_duration(seconds):
+    minutes, secs = divmod(int(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h {minutes}m {secs}s" if hours else f"{minutes}m {secs}s"
 
-for filename in tqdm(media_files, desc="Обработка файлов", ncols=100):
-    try:
-        file_path = os.path.join(folder_path, filename)
-        print(f"\n🚀 Работаем с файлом: {filename}")
 
-        # Распознавание текста через Whisper
-        result = model.transcribe(file_path, word_timestamps=True,
-                                  language="ru")
+def main():
+    args = parse_args()
 
-        detected_language = result.get("language", "неизвестно")
-        print(f"🌍 Определенный язык: {detected_language}")
+    import torch
+    import whisper
 
-        final_text = ""
-        srt_content = ""
-        srt_counter = 1
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    if args.model == "auto":
+        model_name = "medium" if device == "cuda" else "small"
+    else:
+        model_name = args.model
 
-        for segment in result['segments']:
-            start_srt = format_timestamp_srt(segment['start'])
-            end_srt = format_timestamp_srt(segment['end'])
-            text = segment['text'].strip()
+    device_label = (f"🚀 GPU — {torch.cuda.get_device_name(0)}"
+                    if device == "cuda" else "🖥️ CPU (no CUDA detected)")
+    language = None if args.language == "auto" else args.language
 
-            # Для txt
-            final_text += f"[{start_srt} - {end_srt}]: {text}\n"
+    console.print()
+    console.print(Panel.fit(
+        f"[bold]🎙️ Step 2 — Transcribe recordings to text[/bold]\n"
+        f"{device_label}\n"
+        f"🧠 Model:    [cyan]{model_name}[/cyan]\n"
+        f"🌍 Language: [cyan]{args.language}[/cyan]\n"
+        f"📂 Input:    [cyan]{args.input}[/cyan]",
+        border_style="magenta",
+    ))
 
-            # Для srt
-            srt_content += (f"{srt_counter}\n{start_srt} --> {end_srt}\n"
-                            f"{text}\n\n")
-            srt_counter += 1
+    folder_path = Path(args.input)
+    results_folder = folder_path / "results"
+    results_folder.mkdir(parents=True, exist_ok=True)
 
-        # Сохраняем .txt
-        output_txt = os.path.splitext(filename)[0] + ".txt"
-        with open(os.path.join(results_folder, output_txt), "w",
-                  encoding="utf-8") as f:
-            f.write(final_text)
+    media_files = sorted(
+        f for f in folder_path.iterdir()
+        if f.suffix.lower() in SUPPORTED_EXTENSIONS
+    )
+    if not media_files:
+        console.print(
+            f"\n[yellow]🤷 No recordings found in "
+            f"[bold]{folder_path}[/bold].[/yellow]\n"
+            "Run [bold]python all_videos_to_wav.py[/bold] first, or put "
+            "audio files there directly.\n"
+        )
+        raise SystemExit(0)
 
-        # Сохраняем .srt
-        output_srt = os.path.splitext(filename)[0] + ".srt"
-        with open(os.path.join(results_folder, output_srt), "w",
-                  encoding="utf-8") as f:
-            f.write(srt_content)
+    with console.status(f"📦 Loading Whisper model “{model_name}” "
+                        "(first run downloads it)…"):
+        model = whisper.load_model(model_name).to(device)
+    console.print(f"📦 Model [cyan]{model_name}[/cyan] loaded.\n")
 
-        print(f"✅ Успешно сохранены файлы: {output_txt}, {output_srt}")
-        successfully_processed.append(filename)
+    log_path = results_folder / "log.txt"
+    log_file = open(log_path, "w", encoding="utf-8")
 
-    except Exception as e:
-        print(f"❌ Ошибка при обработке {filename}: {e}")
-        traceback.print_exc()
-        failed_files.append((filename, str(e)))
+    def log(message):
+        log_file.write(message + "\n")
+        log_file.flush()
 
-# Финальный отчет
-print("\n🎯 Обработка завершена!")
-print(f"\n✅ Успешно обработано файлов: {len(successfully_processed)}")
-for f in successfully_processed:
-    print(f" - {f}")
+    start_time = time.time()
+    successfully_processed, skipped, failed_files = [], [], []
 
-if failed_files:
-    print(f"\n❌ Ошибки при обработке файлов: {len(failed_files)}")
-    for f, err in failed_files:
-        print(f" - {f}: {err}")
+    with Progress(
+        SpinnerColumn(),
+        TextColumn("[progress.description]{task.description}"),
+        BarColumn(),
+        MofNCompleteColumn(),
+        TimeElapsedColumn(),
+        console=console,
+    ) as progress:
+        task = progress.add_task("Transcribing…", total=len(media_files))
 
-# Таймер обработки
-end_time = time.time()
-elapsed_time = end_time - start_time
-minutes = int(elapsed_time // 60)
-seconds = int(elapsed_time % 60)
-print(f"\n🕒 Общее время обработки: {minutes} мин {seconds} сек")
+        for media_file in media_files:
+            output_txt = results_folder / (media_file.stem + ".txt")
+            output_srt = results_folder / (media_file.stem + ".srt")
+            progress.update(task, description=f"🎙️ {media_file.name}")
 
-# Завершение логирования
-sys.stdout = original_stdout
-log_file.close()
+            if output_txt.exists() and not args.force:
+                skipped.append(media_file.name)
+                log(f"SKIPPED (already transcribed): {media_file.name}")
+                progress.advance(task)
+                continue
 
-print("\n📄 Лог работы сохранён в файл: results/log.txt")
-print("✅ Все файлы успешно обработаны!")
+            try:
+                file_start = time.time()
+                log(f"PROCESSING: {media_file.name}")
+
+                result = model.transcribe(
+                    str(media_file),
+                    word_timestamps=True,
+                    language=language,
+                    fp16=(device == "cuda"),
+                )
+
+                detected = result.get("language", "unknown")
+                log(f"  detected language: {detected}")
+
+                lines, srt_blocks = [], []
+                for n, segment in enumerate(result["segments"], start=1):
+                    start_srt = format_timestamp_srt(segment["start"])
+                    end_srt = format_timestamp_srt(segment["end"])
+                    text = segment["text"].strip()
+                    lines.append(f"[{start_srt} - {end_srt}]: {text}")
+                    srt_blocks.append(
+                        f"{n}\n{start_srt} --> {end_srt}\n{text}\n"
+                    )
+
+                output_txt.write_text("\n".join(lines) + "\n",
+                                      encoding="utf-8")
+                output_srt.write_text("\n".join(srt_blocks) + "\n",
+                                      encoding="utf-8")
+
+                elapsed = format_duration(time.time() - file_start)
+                log(f"  saved: {output_txt.name}, {output_srt.name} "
+                    f"({elapsed})")
+                progress.console.print(
+                    f"  [green]✅ {media_file.name}[/green] — 🌍 {detected}, "
+                    f"🕒 {elapsed}"
+                )
+                successfully_processed.append(media_file.name)
+
+            except Exception as e:
+                log(f"  ERROR: {e}\n{traceback.format_exc()}")
+                progress.console.print(
+                    f"  [red]❌ {media_file.name} — {e}[/red]"
+                )
+                failed_files.append((media_file.name, str(e)))
+
+            progress.advance(task)
+
+    total_time = format_duration(time.time() - start_time)
+    log(f"\nDone in {total_time}. "
+        f"OK: {len(successfully_processed)}, skipped: {len(skipped)}, "
+        f"failed: {len(failed_files)}")
+    log_file.close()
+
+    summary = Table(title="📋 Transcription summary", show_header=False,
+                    box=None, padding=(0, 2))
+    summary.add_row("✅ Transcribed", f"[green]{len(successfully_processed)}"
+                                     f"[/green]")
+    summary.add_row("⏭️  Skipped (already done)", f"{len(skipped)}")
+    summary.add_row("❌ Failed", f"[red]{len(failed_files)}[/red]"
+                    if failed_files else "0")
+    summary.add_row("🕒 Total time", total_time)
+    console.print()
+    console.print(summary)
+
+    if failed_files:
+        console.print("\n[red]Files that failed:[/red]")
+        for name, err in failed_files:
+            console.print(f"  • {name}: {err}")
+
+    console.print(
+        f"\n[bold green]🏁 Done![/bold green] TXT and SRT files are in "
+        f"[cyan]{results_folder}[/cyan]\n"
+        f"📄 Full log: [cyan]{log_path}[/cyan]\n"
+    )
+
+
+if __name__ == "__main__":
+    main()

@@ -1,8 +1,16 @@
-openai-whisper==20231117
+# Core transcription
+openai-whisper==20250625
 torch==2.2.0
-python-dotenv==1.0.1
-tqdm==4.66.2
 torchaudio==2.2.0
+
+# Speaker identification (wavs_to_txt_with_speaker_indetification.py)
+# setuptools<81 still provides pkg_resources, required by webrtcvad at runtime
+setuptools<81
 resemblyzer==0.1.4
 scikit-learn==1.4.0
 numpy==1.26.4
+
+# CLI experience & configuration
+rich==13.7.1
+python-dotenv==1.0.1
+tqdm==4.66.2
